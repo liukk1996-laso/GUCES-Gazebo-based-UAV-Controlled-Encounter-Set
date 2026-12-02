@@ -1,0 +1,40 @@
+ACADEMIC RESEARCH USE LICENSE
+=============================
+
+Copyright (c) 2026 The GUCES Authors.
+All rights reserved.
+
+This software (the "Software") is released for ACADEMIC AND RESEARCH USE
+ONLY under the terms below. The accompanying dataset is not distributed with
+this repository and is governed separately (see DATASET.md).
+
+By accessing, copying, modifying, or running the Software, you agree to the
+following conditions:
+
+1. PERMITTED USE
+   The Software may be used solely for non-commercial academic teaching and
+   scientific research, provided that the original authors and the associated
+   publication are properly cited.
+
+2. RESTRICTIONS ON USE
+   The Software is made publicly available for reading and academic use. It
+   may not be used for any commercial purpose, and may not be redistributed,
+   sublicensed, or incorporated into another package or product without the
+   authors' written permission.
+
+3. DATASET
+   The dataset is NOT distributed with this code. Access is granted on request
+   and is governed by a separate research-use undertaking. See DATASET.md for
+   details and the contact address.
+
+4. NO WARRANTY
+   The Software is provided "as is", without warranty of any kind, express or
+   implied. The authors are not liable for any claim or damages arising from
+   their use.
+
+5. CITATION
+   If you use the Software in a publication, please cite the associated paper
+   and acknowledge this repository. Citation details will be provided in a
+   future release.
+
+Contact: liukk1996@gmail.com

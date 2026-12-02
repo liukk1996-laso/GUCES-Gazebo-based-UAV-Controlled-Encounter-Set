@@ -1,0 +1,139 @@
+seed: 42
+device: auto
+
+data:
+  format: simoutputlog
+  file_pattern: "*.log"
+  dt: 1.0
+  history_seconds: 20
+  pred_seconds: 5
+  temporal_stride: 1
+  window_stride: 1
+  batch_size: 256
+  num_workers: 0
+  pin_memory: true
+  non_blocking_transfer: true
+  preload_to_device: false
+  train_ratio: 0.8
+  normalize: true
+  normalize_context: true
+  state_columns: [x, y, z, vx, vy, vz, yaw]
+
+model:
+  # arch: lstm        -> LSTM encoder + MLP decoder (PILSTM / PIFeedbackLSTM)
+  #       transformer -> Transformer encoder + query decoder (DETR-style)
+  # Both branches share the same inputs, outputs, loss and downstream scripts.
+  arch: lstm
+  state_dim: 7
+  context_dim: 1
+  # none  -> legacy constant scalar context (dead channel)
+  # wind  -> (wind_speed, sin(wind_dir), cos(wind_dir)) parsed from the
+  #          UAV Delivery log name; set context_dim to 3 together with this.
+  context_mode: none
+  hidden_dim: 128
+  num_layers: 2
+  dropout: 0.1
+  mlp_hidden_dim: 256
+  # null -> pick the largest of 8/4/2/1 that divides hidden_dim.
+  num_heads: null
+  # last_state         -> residuals added to a held-constant last state (legacy)
+  # constant_velocity  -> residuals added to a CV-extrapolated trajectory, so a
+  #                       zero residual reproduces the CV baseline exactly and
+  #                       the network only learns maneuver deviations. No new
+  #                       parameters; old checkpoints keep their own semantics.
+  anchor: last_state
+  use_physics_residual_feedback: false
+  feedback_hidden_dim: 128
+  feedback_gain: 0.1
+  use_velocity_direction_feedback: false
+  # true -> two-stage goal-conditioned variant: a goal head predicts the
+  # horizon endpoint first, the trajectory decoder is conditioned on it
+  # (lstm arch only for now). Uses loss.goal_weight and maneuver_scale.goal_m.
+  use_goal_conditioning: false
+  # true -> per-(step, channel) residual gate: r_out = anchor + g * residual.
+  # With a CV anchor a closed gate reproduces CV exactly, so the network can
+  # stay silent on windows where it has nothing to add (straight flight)
+  # instead of injecting noise. Adds one small head; disabled by default.
+  use_residual_gate: false
+  gate_hidden_dim: null
+
+physics:
+  model: kinematic
+  # Divide the residual by a velocity scale so the physics term is
+  # dimensionless. Without this the term is in m/s (order 1e2 at init) and
+  # overwhelms the normalized data term (order 1e-2), which freezes the
+  # prediction into a kinematic extrapolation.
+  normalize_residual: true
+  # Optional manual scale in m/s. null -> use the training-set velocity std.
+  residual_scale: null
+  mass: 1.2
+  gravity: 9.80665
+  thrust_min: 0.0
+  thrust_max: 25.0
+
+loss:
+  position_weight: 2.0
+  velocity_weight: 1.0
+  angle_weight: 0.2
+  # weight_mode: fixed -> always lambda_phy (legacy behaviour, for ablation)
+  #              warmup -> 0 for warmup_epochs, then ramp to lambda_phy
+  #              adaptive -> keep physics at adaptive_ratio * data magnitude
+  weight_mode: adaptive
+  lambda_phy: 0.05
+  warmup_epochs: 5
+  ramp_epochs: 10
+  adaptive_ratio: 0.2
+  adaptive_ema: 0.8
+  # Hard cap for the adaptive lambda. Without it the ratio ratchets up while
+  # the physics loss keeps falling (positive feedback) and position error
+  # tripled on real data at 60 epochs.
+  adaptive_lambda_cap: 0.1
+  lambda_min: 0.0
+  lambda_max: 1.0
+  lambda_direction: 0.005
+  lambda_smooth: 0.01
+  # Rescale normalized errors back to maneuver scale so position gradients are
+  # not ~1e-3 of velocity gradients. sigma_x/sigma_y are ~3677/4954 m while the
+  # corrections to learn are 10-300 m; see losses.channel_loss_gains.
+  # Set to false to fall back to the plain normalized-space MSE (the objective
+  # a vanilla LSTM/Transformer baseline is trained with).
+  use_channel_gains: true
+  maneuver_scale:
+    position_m: 100.0
+    velocity_ms: 10.0
+    vertical_m: null
+    # Endpoint (goal) head scale in meters. The endpoint only needs coarse
+    # accuracy (~30-50 m tolerance), so a looser scale keeps it from
+    # dominating early training.
+    goal_m: 200.0
+  # Weight of the goal endpoint auxiliary loss.
+  goal_weight: 0.2
+  # normalized -> legacy scale (term was effectively inert)
+  # physical   -> normalize by velocity*dt, makes the LSTM-Smooth ablation bite
+  smoothness_space: normalized
+
+train:
+  epochs: 20
+  learning_rate: 0.001
+  weight_decay: 0.000001
+  grad_clip_norm: 1.0
+  progress_bar: false
+  log_every: 100
+  progress_mininterval: 5.0
+  compute_batch_metrics: false
+  compute_epoch_metrics: true
+  metric_max_batches: 20
+  # loss | data | mae | rmse  -- picking on total loss rewards physics agreement
+  # even when the trajectory is wrong, so default to the data term.
+  model_selection: data
+  # none | cosine -- cosine decays the LR to 5% of the initial value over the
+  # planned epochs; long runs need it, otherwise the model peaks early and
+  # then slowly degrades (the 60-epoch transformer peaked at epoch 11).
+  lr_scheduler: none
+  # 0 disables. Stop when the selection metric has not improved for N epochs.
+  early_stop_patience: 0
+  mae_ranges_seconds:
+    - {label: "0_5s", start: 0, end: 5}
+    - {label: "6_10s", start: 5, end: 10}
+    - {label: "10_20s", start: 10, end: 20}
+  output_dir: runs/simoutputlog_pilstm

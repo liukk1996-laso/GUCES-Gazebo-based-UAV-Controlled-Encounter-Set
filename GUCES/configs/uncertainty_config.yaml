@@ -1,0 +1,49 @@
+# Uncertainty module configuration (3.2 methodology refactor, the experiment configuration)
+# All thresholds are traceable here; no magic constants in code.
+
+maneuver_classes: [straight, turn, climb, descent]   # accel folds into these (only 4 scenes)
+classification_thresholds:
+  turn_deg: 30.0        # total |yaw change| within the 20-step history
+  vs_limit: 1.5         # m/s vertical-speed scale (climb/descent use 0.6 * limit on the mean)
+  accel_limit: 0.8      # m/s per 1 s ground-speed jump
+
+prediction_horizon_steps: 20
+
+covariance_type: diagonal          # the problem formulation: option A, no cross-covariance this round
+shrinkage_method: diagonal_local_global
+tau_search_grid: [2.0, 5.0, 10.0, 20.0, 50.0, 100.0, 1000000.0]   # 1e6 ~ pure global
+tau_cv_groups: 4
+tau_cv_seed: 42
+epsilon: 0.0001                    # m^2, numerical positive-definiteness only
+minimum_scene_count: 5             # local cell with fewer scenes -> fallback to global
+n_eff_mode: scene_count            # scenes, never windows
+
+calibration_q: [0.50, 0.90, 0.95, 0.99]
+calibration_q_main: 0.99
+calibration_mode: pooled_by_horizon
+minimum_calibration_scores_per_step: 10
+
+data_split:
+  # Official test (49 scenes) is sealed and read from scenario_split.csv only.
+  # The remaining (snapshot-filtered) train pool is split BY SCENE into fit/calibration.
+  fit_ratio: 0.75
+  split_seed: 42
+  stratify_by: maneuver_group       # from scenario_split.csv
+  snapshot_list: runs/Gazebo/scenario_snapshot_237.csv
+  exclude_scenes: []                # C000/C037 already absent from the snapshot
+
+predictor:
+  variant: pinn_lstm_gate
+  checkpoint: runs/Gazebo/pinn_lstm_gate/checkpoint.pt
+  # residual_mode: frozen_checkpoint = residuals from the deployed checkpoint
+  # (in-sample for the train pool - baseline caliber, must be reported as such).
+  # crossfit_k = scene-level K-fold retraining for strict OOF residuals (later round).
+  residual_mode: frozen_checkpoint
+  crossfit_k: 0
+
+issue_times:
+  rmse_mode: [20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90, 95, 100]
+  eval_mode: [95, 100, 105, 110, 115]
+
+outputs_dir: runs/Gazebo/uncertainty
+random_seed: 42
